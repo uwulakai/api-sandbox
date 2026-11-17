@@ -124,7 +124,7 @@ async def reconcile_once(manager: DockerRuntimeManager) -> None:
 
     for mock in mocks:
         async with session_factory() as session:
-            current = await session.get(Mock, mock.id)
+            current = await session.get(Mock, mock.id, with_for_update=True)
             if current is None or current.runtime_status != MockRuntimeStatus.PENDING:
                 continue
 
@@ -133,6 +133,10 @@ async def reconcile_once(manager: DockerRuntimeManager) -> None:
                 if current.desired_status == MockDesiredStatus.STOPPED
                 else MockRuntimeStatus.STARTING
             )
+            endpoints_result = await session.execute(
+                select(MockEndpoint).where(MockEndpoint.mock_id == current.id)
+            )
+            endpoints = list(endpoints_result.scalars().all())
             await session.commit()
             logger.info(
                 "Mock reconciliation started: mock_id=%s desired_status=%s",
@@ -140,26 +144,21 @@ async def reconcile_once(manager: DockerRuntimeManager) -> None:
                 current.desired_status.value,
             )
 
-            endpoints_result = await session.execute(
-                select(MockEndpoint).where(MockEndpoint.mock_id == current.id)
-            )
-            endpoints = list(endpoints_result.scalars().all())
-
         try:
             container_id = await asyncio.to_thread(manager.reconcile, current, endpoints)
         except Exception as exc:  # noqa: BLE001
             logger.exception("Mock runtime reconciliation failed: mock_id=%s", current.id)
             async with session_factory() as session:
-                failed = await session.get(Mock, current.id)
-                if failed is not None:
+                failed = await session.get(Mock, current.id, with_for_update=True)
+                if failed is not None and failed.config_version == current.config_version:
                     failed.runtime_status = MockRuntimeStatus.ERROR
                     failed.last_error = str(exc)[:2000]
                     await session.commit()
             continue
 
         async with session_factory() as session:
-            completed = await session.get(Mock, current.id)
-            if completed is None:
+            completed = await session.get(Mock, current.id, with_for_update=True)
+            if completed is None or completed.config_version != current.config_version:
                 continue
             completed.container_id = container_id
             completed.runtime_status = (

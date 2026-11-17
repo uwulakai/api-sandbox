@@ -91,11 +91,12 @@ The list below is a product backlog, not an instruction to implement everything 
 
 - [ ] Exact method and path routes.
 - [ ] All-method routes.
-- [ ] Route path parameters, for example `/users/:id`.
+- [x] Route path parameters, for example `/users/:id`.
 - [ ] Optional path parameters.
 - [ ] Wildcard routes.
 - [ ] Regular-expression routes.
 - [ ] Route ordering and precedence.
+- [x] Deterministic precedence for exact and parameterized paths.
 - [ ] Enabled/disabled routes.
 - [x] Route name and description.
 - [ ] Query parameters excluded from the route declaration but available for rules and templates.
@@ -103,9 +104,9 @@ The list below is a product backlog, not an instruction to implement everything 
 
 ### Responses
 
-- [ ] Multiple responses per route.
-- [ ] Default response.
-- [ ] Response ordering.
+- [x] Multiple responses per route.
+- [x] Default response.
+- [x] Response ordering.
 - [ ] Response status code.
 - [ ] JSON response body.
 - [ ] Custom response headers.
@@ -120,18 +121,19 @@ The list below is a product backlog, not an instruction to implement everything 
 
 ### Request-based rules
 
-- [ ] Match by request header.
-- [ ] Match by query parameter.
+- [x] Match by request header using string equality.
+- [x] Match by query parameter using string equality.
 - [ ] Match by cookie.
-- [ ] Match by path parameter.
+- [x] Match by path parameter using string equality.
 - [ ] Match by request path.
 - [ ] Match by HTTP method.
 - [ ] Match by request body.
 - [ ] Match by request number.
 - [ ] Match by JSON path/object path.
-- [ ] Equality, inequality, regex and array operators.
+- [ ] Inequality, regex and array operators.
 - [ ] JSON Schema validation rules.
-- [ ] AND/OR rule groups.
+- [x] AND conditions in a response variant.
+- [ ] OR rule groups.
 - [ ] Rule negation.
 - [ ] Rule ordering and rule enable/disable.
 
@@ -206,7 +208,7 @@ The list below is a product backlog, not an instruction to implement everything 
 - [x] Add Alembic migrations and remove startup `SQLModel.metadata.create_all` from production flow.
 - [ ] Decide whether configuration updates recreate the container or use an internal runtime admin API.
 - [ ] Define a versioned native Mock configuration schema.
-- [ ] Define the exact route conflict algorithm and precedence rules.
+- [x] Define the exact route conflict algorithm and precedence rules.
 - [ ] Define wildcard DNS and Dokploy network configuration.
 - [ ] Define limits for users, Mocks, endpoints, body size, request size and runtime resources.
 - [ ] Define public Mock access policy: anonymous, token-protected or user-authenticated.

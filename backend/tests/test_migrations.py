@@ -31,7 +31,7 @@ def test_upgrade_preserves_legacy_accounts_sessions_and_mocks():
             deletion_requested=False, config_version=7, **timestamps,
         ))
         connection.execute(metadata.tables["mock_endpoints"].insert().values(
-            id="old-route", mock_id="old-mock", method="GET", path="/legacy",
+            id="old-route", mock_id="old-mock", method="GET", path="/legacy/:literal",
             status_code=200, response_headers={}, response_body={"existing": True},
             delay_ms=5, enabled=True, **timestamps,
         ))
@@ -51,7 +51,8 @@ def test_upgrade_preserves_legacy_accounts_sessions_and_mocks():
         assert (session.user_id, session.token_hash) == (user.id, "old-session-hash")
         assert (mock.owner_id, mock.config_version, mock.runtime_status) == (user.id, 7, "RUNNING")
         assert (mock.default_delay_ms, mock.default_response_headers) == (0, {})
-        assert (endpoint.mock_id, endpoint.path, endpoint.response_body) == (mock.id, "/legacy", {"existing": True})
+        assert (endpoint.mock_id, endpoint.path, endpoint.response_body) == (mock.id, "/legacy/:literal", {"existing": True})
+        assert (endpoint.path_type, endpoint.path_signature, endpoint.response_variants) == ("exact", None, [])
         assert (endpoint.name, endpoint.description) == (None, None)
         assert inspect(connection).has_table("email_verifications")
     engine.dispose()

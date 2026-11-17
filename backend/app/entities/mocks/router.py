@@ -76,7 +76,7 @@ async def update_mock_route(
     current_user: CurrentUser,
     session: AsyncSession = Depends(get_session),
 ) -> MockPublic:
-    mock = await get_owned_mock(session, current_user, mock_id)
+    mock = await get_owned_mock(session, current_user, mock_id, for_update=True)
     mock = await update_mock(session, mock, payload)
     return to_mock_public(mock)
 
@@ -87,7 +87,7 @@ async def delete_mock_route(
     current_user: CurrentUser,
     session: AsyncSession = Depends(get_session),
 ) -> Response:
-    mock = await get_owned_mock(session, current_user, mock_id)
+    mock = await get_owned_mock(session, current_user, mock_id, for_update=True)
     mock.deletion_requested = True
     mock.desired_status = MockDesiredStatus.STOPPED
     touch_mock(mock)
@@ -102,7 +102,7 @@ async def start_mock(
     current_user: CurrentUser,
     session: AsyncSession = Depends(get_session),
 ) -> MockPublic:
-    mock = await get_owned_mock(session, current_user, mock_id)
+    mock = await get_owned_mock(session, current_user, mock_id, for_update=True)
     mock.desired_status = MockDesiredStatus.RUNNING
     touch_mock(mock)
     await session.commit()
@@ -116,7 +116,7 @@ async def stop_mock(
     current_user: CurrentUser,
     session: AsyncSession = Depends(get_session),
 ) -> MockPublic:
-    mock = await get_owned_mock(session, current_user, mock_id)
+    mock = await get_owned_mock(session, current_user, mock_id, for_update=True)
     mock.desired_status = MockDesiredStatus.STOPPED
     touch_mock(mock)
     await session.commit()
@@ -130,7 +130,7 @@ async def restart_mock(
     current_user: CurrentUser,
     session: AsyncSession = Depends(get_session),
 ) -> MockPublic:
-    mock = await get_owned_mock(session, current_user, mock_id)
+    mock = await get_owned_mock(session, current_user, mock_id, for_update=True)
     mock.desired_status = MockDesiredStatus.RUNNING
     touch_mock(mock)
     await session.commit()
@@ -145,7 +145,7 @@ async def create_endpoint_route(
     current_user: CurrentUser,
     session: AsyncSession = Depends(get_session),
 ) -> EndpointPublic:
-    mock = await get_owned_mock(session, current_user, mock_id)
+    mock = await get_owned_mock(session, current_user, mock_id, for_update=True)
     return await create_endpoint(session, mock, payload)
 
 
@@ -183,7 +183,7 @@ async def update_endpoint_route(
     current_user: CurrentUser,
     session: AsyncSession = Depends(get_session),
 ) -> EndpointPublic:
-    mock = await get_owned_mock(session, current_user, mock_id)
+    mock = await get_owned_mock(session, current_user, mock_id, for_update=True)
     endpoint = await get_endpoint(session, mock, endpoint_id)
     return await update_endpoint(session, mock, endpoint, payload)
 
@@ -195,7 +195,7 @@ async def delete_endpoint_route(
     current_user: CurrentUser,
     session: AsyncSession = Depends(get_session),
 ) -> Response:
-    mock = await get_owned_mock(session, current_user, mock_id)
+    mock = await get_owned_mock(session, current_user, mock_id, for_update=True)
     endpoint = await get_endpoint(session, mock, endpoint_id)
     await session.delete(endpoint)
     touch_mock(mock)

@@ -2,7 +2,7 @@ from datetime import datetime, timezone
 from typing import Any
 from uuid import uuid4
 
-from sqlalchemy import Column, JSON, UniqueConstraint
+from sqlalchemy import Column, Index, JSON, UniqueConstraint
 from sqlmodel import Field, SQLModel
 
 from app.core.types import MockDesiredStatus, MockRuntimeStatus
@@ -68,12 +68,15 @@ class MockEndpoint(SQLModel, table=True):
     __tablename__ = "mock_endpoints"
     __table_args__ = (
         UniqueConstraint("mock_id", "method", "path", name="uq_mock_endpoint_method_path"),
+        Index("uq_mock_endpoint_path_signature", "mock_id", "method", "path_signature", unique=True),
     )
 
     id: str = Field(default_factory=lambda: str(uuid4()), primary_key=True)
     mock_id: str = Field(foreign_key="mocks.id", index=True)
     method: str = Field(max_length=10, index=True)
     path: str = Field(max_length=2048)
+    path_type: str = Field(default="exact", max_length=16)
+    path_signature: str | None = Field(default=None, max_length=64)
     name: str | None = Field(default=None, max_length=120)
     description: str | None = Field(default=None, max_length=500)
     status_code: int = Field(default=200, ge=100, le=599)
@@ -86,6 +89,10 @@ class MockEndpoint(SQLModel, table=True):
         sa_column=Column(JSON, nullable=False),
     )
     delay_ms: int = Field(default=0, ge=0, le=60_000)
+    response_variants: list[dict[str, Any]] = Field(
+        default_factory=list,
+        sa_column=Column(JSON, nullable=False),
+    )
     enabled: bool = True
     created_at: datetime = Field(default_factory=utc_now)
     updated_at: datetime = Field(default_factory=utc_now)

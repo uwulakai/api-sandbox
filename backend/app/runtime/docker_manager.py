@@ -7,6 +7,7 @@ from docker.models.containers import Container
 
 from app.config import settings
 from app.entities.models import Mock, MockEndpoint
+from app.entities.mocks.paths import parse_path_parameters
 
 
 logger = logging.getLogger("api_sandbox.runtime_worker.docker")
@@ -43,10 +44,14 @@ class DockerRuntimeManager:
                     {
                         "method": endpoint.method,
                         "path": endpoint.path,
+                        "path_parameters": (
+                            parse_path_parameters(endpoint.path) if endpoint.path_type == "parameterized" else []
+                        ),
                         "status_code": endpoint.status_code,
                         "response_headers": endpoint.response_headers,
                         "response_body": endpoint.response_body,
                         "delay_ms": endpoint.delay_ms,
+                        "response_variants": endpoint.response_variants,
                         "enabled": endpoint.enabled,
                     }
                     for endpoint in endpoints

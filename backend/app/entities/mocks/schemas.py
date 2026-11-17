@@ -1,8 +1,9 @@
 from datetime import datetime
+import json
 import re
-from typing import Any
+from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, JsonValue, field_validator, model_validator
 
 from app.core.types import MockDesiredStatus, MockRuntimeStatus
 
@@ -16,33 +17,36 @@ def normalize_path(value: str) -> str:
 
 
 header_name = re.compile(r"[!#$%&'*+.^_`|~0-9A-Za-z-]+")
-forbidden_default_headers = {
+forbidden_response_headers = {
     "connection", "content-encoding", "content-length", "keep-alive", "proxy-authenticate",
     "proxy-authorization", "proxy-connection", "te", "trailer", "transfer-encoding", "upgrade",
 }
 
 
-class MockResponseDefaults(BaseModel):
-    default_response_headers: dict[str, str] = Field(default_factory=dict)
-    default_delay_ms: int = Field(default=0, ge=0, le=60_000)
+def validate_response_headers(headers: dict[str, str]) -> dict[str, str]:
+    names: set[str] = set()
+    for name, value in headers.items():
+        key = name.lower()
+        if not header_name.fullmatch(name) or key in forbidden_response_headers:
+            raise ValueError("Unsupported response header name")
+        if key in names:
+            raise ValueError("Response header names must be unique ignoring case")
+        if value != value.strip(" \t") or any(
+            char != "\t" and (ord(char) < 32 or ord(char) == 127 or ord(char) > 255)
+            for char in value
+        ):
+            raise ValueError("Invalid response header value")
+        names.add(key)
+    return headers
 
-    @field_validator("default_response_headers")
-    @classmethod
-    def validate_headers(cls, headers: dict[str, str]) -> dict[str, str]:
-        names: set[str] = set()
-        for name, value in headers.items():
-            key = name.lower()
-            if not header_name.fullmatch(name) or key in forbidden_default_headers:
-                raise ValueError("Unsupported default response header name")
-            if key in names:
-                raise ValueError("Default response header names must be unique ignoring case")
-            if value != value.strip(" \t") or any(
-                char != "\t" and (ord(char) < 32 or ord(char) == 127 or ord(char) > 255)
-                for char in value
-            ):
-                raise ValueError("Invalid default response header value")
-            names.add(key)
-        return headers
+
+ResponseHeaders = Annotated[dict[str, str], AfterValidator(validate_response_headers)]
+PathType = Literal["exact", "parameterized"]
+
+
+class MockResponseDefaults(BaseModel):
+    default_response_headers: ResponseHeaders = Field(default_factory=dict)
+    default_delay_ms: int = Field(default=0, ge=0, le=60_000)
 
 
 class MockCreate(MockResponseDefaults):
@@ -78,13 +82,45 @@ class EndpointMetadata(BaseModel):
     description: str | None = Field(default=None, max_length=500)
 
 
+class RequestCondition(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    source: Literal["path", "query", "header"]
+    name: str = Field(min_length=1, max_length=256)
+    value: str = Field(max_length=2048)
+
+    @model_validator(mode="after")
+    def validate_header_name(self) -> "RequestCondition":
+        if self.source == "header" and not header_name.fullmatch(self.name):
+            raise ValueError("Invalid request header name")
+        return self
+
+
+class ResponseVariant(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    conditions: list[RequestCondition] = Field(min_length=1, max_length=10)
+    status_code: int = Field(default=200, ge=200, le=599)
+    response_headers: ResponseHeaders = Field(default_factory=dict)
+    response_body: JsonValue = Field(default_factory=dict)
+    delay_ms: int = Field(default=0, ge=0, le=60_000)
+
+    @field_validator("response_body")
+    @classmethod
+    def validate_json_body(cls, body: JsonValue) -> JsonValue:
+        json.dumps(body, allow_nan=False, ensure_ascii=False).encode("utf-8")
+        return body
+
+
 class EndpointCreate(EndpointMetadata):
     method: str = Field(min_length=1, max_length=10)
     path: str = Field(min_length=1, max_length=2048)
+    path_type: PathType = "exact"
     status_code: int = Field(default=200, ge=100, le=599)
     response_headers: dict[str, str] = Field(default_factory=dict)
     response_body: Any = Field(default_factory=dict)
     delay_ms: int = Field(default=0, ge=0, le=60_000)
+    response_variants: list[ResponseVariant] = Field(default_factory=list, max_length=10)
     enabled: bool = True
 
     @field_validator("method")
@@ -102,26 +138,9 @@ class EndpointCreate(EndpointMetadata):
         return normalize_path(value)
 
 
-class EndpointUpdate(EndpointMetadata):
-    method: str | None = Field(default=None, min_length=1, max_length=10)
-    path: str | None = Field(default=None, min_length=1, max_length=2048)
-    status_code: int | None = Field(default=None, ge=100, le=599)
-    response_headers: dict[str, str] | None = None
-    response_body: Any | None = None
-    delay_ms: int | None = Field(default=None, ge=0, le=60_000)
-    enabled: bool | None = None
-
-    @field_validator("method")
-    @classmethod
-    def validate_method(cls, value: str | None) -> str | None:
-        if value is None:
-            return value
-        return EndpointCreate.validate_method(value)
-
-    @field_validator("path")
-    @classmethod
-    def validate_path(cls, value: str | None) -> str | None:
-        return normalize_path(value) if value is not None else value
+class EndpointUpdate(EndpointCreate):
+    method: str = Field(default="GET", min_length=1, max_length=10)
+    path: str = Field(default="/", min_length=1, max_length=2048)
 
 
 class EndpointPublic(EndpointMetadata):
@@ -131,8 +150,10 @@ class EndpointPublic(EndpointMetadata):
     mock_id: str
     method: str
     path: str
+    path_type: PathType
     status_code: int
     response_headers: dict[str, str]
     response_body: Any
     delay_ms: int
+    response_variants: list[ResponseVariant]
     enabled: bool

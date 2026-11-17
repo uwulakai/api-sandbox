@@ -2,6 +2,7 @@ import logging
 import os
 from contextlib import asynccontextmanager
 from time import perf_counter
+from urllib.parse import quote
 from uuid import UUID, uuid4
 
 import httpx
@@ -64,23 +65,20 @@ def runtime_container_name(mock_id: str) -> str:
     return f"{RUNTIME_CONTAINER_PREFIX}{mock_id}"
 
 
-def forwarded_request_headers(request: Request, request_id: str) -> dict[str, str]:
-    headers = {
-        key: value
-        for key, value in request.headers.items()
-        if key.lower() not in HOP_BY_HOP_HEADERS
-        and key.lower() not in {"host", "content-length"}
+def forwarded_request_headers(request: Request, request_id: str) -> list[tuple[bytes, bytes]]:
+    excluded = HOP_BY_HOP_HEADERS | {
+        "host", "content-length", "x-request-id", "x-forwarded-host", "x-forwarded-proto",
     }
-    headers["X-Request-ID"] = request_id
-    headers["X-Forwarded-Host"] = request.headers.get("host", "")
-    headers["X-Forwarded-Proto"] = request.headers.get(
-        "x-forwarded-proto",
-        request.url.scheme,
-    )
+    headers = [(key, value) for key, value in request.headers.raw if key.decode("ascii").lower() not in excluded]
+    headers.extend([
+        (b"x-request-id", request_id.encode("latin-1")),
+        (b"x-forwarded-host", request.headers.get("host", "").encode("latin-1")),
+        (b"x-forwarded-proto", request.headers.get("x-forwarded-proto", request.url.scheme).encode("latin-1")),
+    ])
     # A runtime container can disappear while the gateway is reusing a pooled
     # connection. Closing the upstream connection avoids stale keep-alive
     # sockets when a mock is recreated with the same name.
-    headers["Connection"] = "close"
+    headers.append((b"connection", b"close"))
     return headers
 
 
@@ -130,8 +128,9 @@ async def proxy_request(
             headers={"X-Request-ID": request_id},
         )
 
-    target_path = f"/{path}" if path else "/"
+    target_path = quote(f"/{path}", safe="/")
     target_url = f"http://{runtime_container_name(mock_id)}:{RUNTIME_PORT}{target_path}"
+    target_without_query = target_url
     if request.url.query:
         target_url = f"{target_url}?{request.url.query}"
 
@@ -156,7 +155,7 @@ async def proxy_request(
         request_id,
         request.method,
         request.url.path,
-        target_url,
+        target_without_query,
     )
 
     try:
