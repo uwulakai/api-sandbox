@@ -1,30 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
-import { ApiError, endpointsPath, errorMessage, methods } from './api';
-import type { Endpoint, EndpointFields, Method, Mock, Request } from './api';
+import { endpointsPath, errorMessage } from './api';
+import type { Endpoint, EndpointFields, Mock, Request } from './api';
 import { Editor, ErrorNotice, Status } from './ui';
 import { Probe } from './Probe';
 import type { ProbeTarget } from './Probe';
-
-function endpointFields(form: FormData): EndpointFields {
-  const response_headers: unknown = JSON.parse(String(form.get('response_headers')));
-  if (!response_headers || typeof response_headers !== 'object' || Array.isArray(response_headers)
-      || Object.values(response_headers).some(value => typeof value !== 'string')) {
-    throw new ApiError(400, 'Заголовки должны быть JSON-объектом со строковыми значениями.');
-  }
-  const path = String(form.get('path')).trim();
-  if (!path) throw new ApiError(400, 'Укажите путь эндпоинта.');
-  return {
-    name: String(form.get('name') ?? '').trim() || null,
-    description: String(form.get('description') ?? '').trim() || null,
-    method: String(form.get('method')) as Method,
-    path,
-    status_code: Number(form.get('status_code')),
-    delay_ms: Number(form.get('delay_ms')),
-    enabled: form.has('enabled'),
-    response_headers: response_headers as Record<string, string>,
-    response_body: JSON.parse(String(form.get('response_body'))),
-  };
-}
+import { EndpointEditor } from './EndpointEditor';
 
 export function MockDetail({ mock, call, busy, onEdit, onDelete, onRuntime, onEndpointsChanged }: {
   mock: Mock;
@@ -59,10 +39,10 @@ export function MockDetail({ mock, call, busy, onEdit, onDelete, onRuntime, onEn
     return () => controller.abort();
   }, [call, path, refresh]);
 
-  async function saveEndpoint(fields: FormData) {
+  async function saveEndpoint(fields: EndpointFields) {
     const saved = await call<Endpoint>(edited ? `${path}/${edited.id}` : path, {
       method: edited ? 'PATCH' : 'POST',
-      body: endpointFields(fields),
+      body: fields,
     });
     setEndpoints(previous => edited
       ? previous?.map(item => item.id === saved.id ? saved : item) ?? [saved]
@@ -131,7 +111,7 @@ export function MockDetail({ mock, call, busy, onEdit, onDelete, onRuntime, onEn
       <button aria-pressed={!target} onClick={() => setTarget(null)}>Эндпоинты <span>{endpoints?.length ?? '—'}</span></button>
       <button aria-pressed={!!target} onClick={() => setTarget(previous => previous ?? { method: 'GET', path: '/' })}>Проверка</button>
     </nav>
-    {target ? <Probe key={`${target.method} ${target.path}`} mock={mock} target={target} call={call} /> :
+    {target ? <Probe key={`${target.method} ${target.pathType ?? 'exact'} ${target.path}`} mock={mock} target={target} call={call} /> :
       <section className="panel endpoints-panel">
         <div className="panel-heading">
           <div><h2>Эндпоинты</h2><p>Задайте метод, путь и ответ для каждого маршрута.</p></div>
@@ -151,37 +131,20 @@ export function MockDetail({ mock, call, busy, onEdit, onDelete, onRuntime, onEn
             </div>
             <div className="endpoint-meta">
               <span>HTTP {endpoint.status_code}</span>
+              {!!endpoint.response_variants?.length && <span>Условных ответов: {endpoint.response_variants.length}</span>}
               {(endpoint.delay_ms > 0 || mock.default_delay_ms > 0) && <span title="Общая задержка + задержка эндпоинта, максимум 60 000 мс">{Math.min(60000, (mock.default_delay_ms ?? 0) + endpoint.delay_ms)} мс</span>}
               {!endpoint.enabled && <span>Выключен</span>}
             </div>
             <div className="actions endpoint-actions">
-              <button onClick={() => setTarget({ method: endpoint.method, path: endpoint.path })}>Проверить</button>
+              <button onClick={() => setTarget({ method: endpoint.method, path: endpoint.path, pathType: endpoint.path_type ?? 'exact' })}>Проверить</button>
               <button onClick={() => setEditing(endpoint)}>Изменить</button>
               <button className="danger" onClick={() => setDeleting(endpoint)}>Удалить</button>
             </div>
           </article>)}
         </div> : <p className="endpoint-empty muted">{endpoints ? 'У этого мока пока нет эндпоинтов.' : 'Загружаем эндпоинты…'}</p>}
       </section>}
-    {editing && <Editor title={edited ? 'Изменить эндпоинт' : 'Новый эндпоинт'}
-      onClose={() => setEditing(null)} onSave={saveEndpoint}>
-      <label>Название<input name="name" maxLength={120} defaultValue={edited?.name ?? ''} placeholder="Например, Список пользователей" /></label>
-      <label>Описание<textarea name="description" maxLength={500} rows={2} defaultValue={edited?.description ?? ''} placeholder="Что возвращает этот маршрут" /></label>
-      <div className="fields-row">
-        <label>Метод<select name="method" defaultValue={edited?.method ?? 'GET'}>
-          {methods.map(method => <option key={method}>{method}</option>)}
-        </select></label>
-        <label>Путь<input name="path" className="mono" defaultValue={edited?.path} placeholder="/users" required maxLength={2048} /></label>
-      </div>
-      <div className="fields-row equal">
-        <label>Код ответа<input name="status_code" type="number" min={100} max={599} defaultValue={edited?.status_code ?? 200} required /></label>
-        <label>Задержка (мс)<input name="delay_ms" type="number" min={0} max={60000} defaultValue={edited?.delay_ms ?? 0} required /></label>
-      </div>
-      <label>Тело ответа (JSON)<textarea name="response_body" className="mono" rows={5}
-        defaultValue={edited ? JSON.stringify(edited.response_body, null, 2) : '{\n  "ok": true\n}'} required /></label>
-      <label>Заголовки ответа (JSON)<textarea name="response_headers" className="mono" rows={3}
-        defaultValue={JSON.stringify(edited?.response_headers ?? {}, null, 2)} required /></label>
-      <label className="check"><input name="enabled" type="checkbox" defaultChecked={edited?.enabled ?? true} /> Эндпоинт включен</label>
-    </Editor>}
+    {editing && <EndpointEditor key={edited?.id ?? 'new'} endpoint={edited}
+      onClose={() => setEditing(null)} onSave={saveEndpoint} />}
     {deleting && <Editor title="Удалить эндпоинт?" submitLabel="Удалить" destructive
       onClose={() => setDeleting(null)} onSave={() => deleteEndpoint(deleting)}>
       <p>Маршрут <code>{deleting.method} {deleting.path}</code> будет удален.</p>

@@ -1,5 +1,21 @@
 export const methods = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS'] as const;
 export type Method = typeof methods[number];
+export type PathType = 'exact' | 'parameterized';
+export type ConditionSource = 'path' | 'query' | 'header';
+
+export interface RequestCondition {
+  source: ConditionSource;
+  name: string;
+  value: string;
+}
+
+export interface ResponseVariant {
+  conditions: RequestCondition[];
+  status_code: number;
+  response_headers: Record<string, string>;
+  response_body: unknown;
+  delay_ms: number;
+}
 export type DesiredStatus = 'running' | 'stopped';
 export type RuntimeStatus = DesiredStatus | 'pending' | 'starting' | 'stopping' | 'error';
 
@@ -26,11 +42,13 @@ export interface EndpointFields {
   description: string | null;
   method: Method;
   path: string;
+  path_type: PathType;
   status_code: number;
   delay_ms: number;
   enabled: boolean;
   response_headers: Record<string, string>;
   response_body: unknown;
+  response_variants: ResponseVariant[];
 }
 
 export interface Endpoint extends EndpointFields {

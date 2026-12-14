@@ -6,6 +6,12 @@ const api = process.env.API_UPSTREAM || 'http://api:8000';
 const gateway = process.env.MOCK_GATEWAY_UPSTREAM || 'http://mock_gateway:8080';
 const methods = new Set(['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS']);
 const maxBytes = 1024 * 1024;
+const headerName = /^[!#$%&'*+.^_`|~0-9A-Za-z-]+$/;
+const forbiddenProbeHeaders = new Set([
+  'authorization', 'cookie', 'host', 'content-length', 'content-type', 'connection',
+  'transfer-encoding', 'keep-alive', 'te', 'trailer', 'upgrade', 'proxy-authorization',
+  'x-forwarded-host', 'x-forwarded-proto', 'x-request-id',
+]);
 
 class HttpError extends Error {
   constructor(status, message) {
@@ -80,11 +86,17 @@ async function probe(req, res) {
   } catch {
     throw new HttpError(400, 'Некорректный JSON.');
   }
-  const { id, method, path, body } = payload ?? {};
+  const { id, method, path, body, headers = {} } = payload ?? {};
   if (typeof id !== 'string' || !/^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i.test(id)
       || !methods.has(method) || typeof path !== 'string' || !path.startsWith('/')
       || path.length > 4096 || /[#\\\r\n]/.test(path)) {
     throw new HttpError(400, 'Укажите корректный метод и путь, начинающийся с /.');
+  }
+  if (!headers || typeof headers !== 'object' || Array.isArray(headers)
+      || Object.entries(headers).some(([name, value]) => !headerName.test(name)
+        || forbiddenProbeHeaders.has(name.toLowerCase())
+        || typeof value !== 'string' || /[^\x20-\x7e\x80-\xff\t]/.test(value))) {
+    throw new HttpError(400, 'Проверьте заголовки пробного запроса.');
   }
   const target = new URL(`/${id}${path}`, gateway);
   if (!target.pathname.startsWith(`/${id}/`)) throw new HttpError(400, 'Путь выходит за пределы мока.');
@@ -99,9 +111,11 @@ async function probe(req, res) {
 
   const started = performance.now();
   const sendBody = body !== undefined && !['GET', 'HEAD'].includes(method);
+  const requestHeaders = { ...headers, ...(sendBody && { 'Content-Type': 'application/json' }) };
   const response = await upstream(target, {
     method,
-    ...(sendBody && { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }),
+    headers: requestHeaders,
+    ...(sendBody && { body: JSON.stringify(body) }),
   }, 70_000);
   const content = await readBody(response.body, 'Ответ мока превышает 1 МБ.', 502);
   // Mock headers are data in the result. They never control the browser response.

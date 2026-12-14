@@ -29,13 +29,14 @@ export function ErrorNotice({ message }: { message: string }) {
   return message ? <p className="error" role="alert">{message}</p> : null;
 }
 
-export function Editor({ title, onClose, onSave, children, submitLabel = 'Сохранить', destructive = false }: {
+export function Editor({ title, onClose, onSave, children, submitLabel = 'Сохранить', destructive = false, className }: {
   title: string;
   onClose: () => void;
   onSave: (fields: FormData) => Promise<void>;
   children: ReactNode;
   submitLabel?: string;
   destructive?: boolean;
+  className?: string;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [busy, setBusy] = useState(false);
@@ -60,7 +61,7 @@ export function Editor({ title, onClose, onSave, children, submitLabel = 'Сох
     }
   }
 
-  return <dialog ref={dialog} aria-labelledby="editor-title" onCancel={event => {
+  return <dialog ref={dialog} className={className} aria-labelledby="editor-title" onCancel={event => {
     event.preventDefault();
     if (!busy) onClose();
   }}>

@@ -254,10 +254,23 @@ pre { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.
 .result-error { background: #ffedec; color: #9e2d30; }
 
 dialog { width: min(540px, calc(100% - 28px)); max-height: calc(100dvh - 28px); padding: 22px; color: var(--ink); border: 1px solid var(--line); border-radius: 14px; }
+dialog.endpoint-editor-dialog { width: min(760px, calc(100% - 28px)); }
 dialog::backdrop { background: #000a; }
 dialog form, dialog fieldset { display: grid; gap: 13px; }
 dialog fieldset { padding: 0; margin: 0; border: 0; min-width: 0; }
 .dialog-actions { display: flex; justify-content: end; gap: 8px; }
+.endpoint-default-response, .variants-editor, .variant-editor, .variant-conditions, .probe-headers { display: grid; gap: 12px; }
+.endpoint-default-response, .variants-editor { border-top: 1px solid var(--line); padding-top: 16px; }
+.endpoint-default-response h3, .variants-editor h3, .probe-headers h3 { margin: 0; font-size: 1rem; }
+.variant-editor { border: 1px solid var(--line); border-radius: 10px; padding: 14px; }
+.variant-editor h4 { margin: 0; }
+.variant-editor .actions { gap: 4px; }
+.variant-editor .actions button { min-width: 35px; }
+.condition-row { display: grid; grid-template-columns: 135px minmax(110px, 1fr) minmax(110px, 1fr) 35px; gap: 8px; align-items: end; }
+.condition-row > button { min-width: 35px; padding-inline: 0; }
+.condition-row .field-error { grid-column: 1 / -1; }
+.probe-header-row { display: grid; grid-template-columns: 1fr 1fr 35px; gap: 8px; align-items: end; }
+.probe-header-row > button { padding-inline: 0; }
 
 .auth-content { display: grid; gap: 16px; max-width: 420px; margin-inline: auto; }
 .auth-content form { margin: 0; max-width: none; gap: 16px; }
@@ -341,6 +354,8 @@ select:hover:not(:disabled) { background-color: #2c3024; }
 }
 
 @media (max-width: 650px) {
+  .condition-row { grid-template-columns: 1fr 1fr 35px; }
+  .condition-row label:first-child { grid-column: 1 / -1; }
   .auth-shell, .workspace { grid-template-columns: minmax(0, 1fr); }
   .auth-shell { width: 100%; margin: 0; }
   .auth-intro { gap: 22px; }
